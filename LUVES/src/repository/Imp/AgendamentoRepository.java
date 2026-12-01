@@ -50,7 +50,6 @@ public class AgendamentoRepository implements IAgendamentoRepository {
     }
     @Override
     public List<Agendamento> findAll() {
-
         return carregar();
     }
     @Override

@@ -16,18 +16,23 @@ public class Usuario {
     private String id;
     private String cargo;
 
-    public String getNome(){
+    public Usuario() {
+    }
+
+    public String getNome() {
         return nome;
     }
-    public void setNome(String nome){
+
+    public void setNome(String nome) {
         this.nome = nome;
     }
 
 
-    public String getSenha(){
+    public String getSenha() {
         return senha;
     }
-    public void setSenha(String senha){
+
+    public void setSenha(String senha) {
         this.senha = senha;
     }
 
@@ -35,6 +40,7 @@ public class Usuario {
     public String getId() {
         return id;
     }
+
     public void setId(String id) {
         this.id = id;
     }
@@ -43,6 +49,7 @@ public class Usuario {
     public String getCargo() {
         return cargo;
     }
+
     public void setCargo(String cargo) {
         this.cargo = cargo;
     }
@@ -61,23 +68,34 @@ public class Usuario {
         this.cargo = cargo;
     }
 
-    public String definirCargo(String cargo){
+    public String definirCargo(String cargo) {
 
-        if(nome.equalsIgnoreCase("Mariana Marques")){
+        if (nome.equalsIgnoreCase("Mariana Marques")) {
             return "proprietario";
         }
         return "cliente";
     }
 
+    public boolean podeGerenciarPecas()        { return false; }
+    public boolean podeGerenciarFuncionarios() { return false; }
+    public boolean podeAtenderAgendamentos()   { return false; }
+    public boolean podeVisualizarContratos()   { return false; }
+    public boolean podeAgendar()               { return false; }
+
+    public String getPerfil() {
+        return null;
+    }
     public String toLine() {
-        return id + ";" + nome + ";" + senha + ";" + cargo;
+        return id + ";" + limpar(nome) + ";" + limpar(senha) + ";" + cargo;
+    }
+    private String limpar(String texto) {
+        if (texto == null) {
+            return "";
+        }
+        return texto.replace(";", ",").replace("\n", " ").replace("\r", " ");
     }
 
 }
-
-
-
-
 
 
 

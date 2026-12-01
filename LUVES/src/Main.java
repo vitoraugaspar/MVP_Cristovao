@@ -28,7 +28,7 @@ class Main {
     static IAgendamentoRepository agendamentoRepository = new AgendamentoRepository();
     static ILocacaoRepository locacaoRepository = new LocacaoRepository();
 
-    static EstoqueService estoqueService = new EstoqueService(locacaoRepository, usuarioRepository, produtoRepository);
+    static EstoqueService estoqueService = new EstoqueService(locacaoRepository, usuarioRepository, produtoRepository, agendamentoRepository);
     static CatalogoService catalogoService = new CatalogoService(usuarioRepository, produtoRepository);
     static AgendamentoService agendamentoService = new AgendamentoService(agendamentoRepository, produtoRepository, usuarioRepository);
 

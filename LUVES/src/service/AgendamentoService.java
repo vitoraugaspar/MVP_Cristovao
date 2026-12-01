@@ -18,7 +18,6 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.UUID;
 
 public class AgendamentoService {
     private static final int MAX_PECAS = 3;
@@ -26,11 +25,9 @@ public class AgendamentoService {
     private final IProdutoRepository produtoRepository;
     private final UsuarioRepository usuarioRepository;
 
-
     public AgendamentoService(IAgendamentoRepository agendamentoRepository,
                               IProdutoRepository produtoRepository,
-                              UsuarioRepository usuarioRepository
-                              ) {
+                              UsuarioRepository usuarioRepository) {
         this.agendamentoRepository = agendamentoRepository;
         this.produtoRepository = produtoRepository;
         this.usuarioRepository = usuarioRepository;
@@ -38,7 +35,10 @@ public class AgendamentoService {
     public Agendamento agendar(String idCliente, List<String> idsProdutos, LocalDate data, LocalTime hora) {
         Usuario usuario = usuarioRepository.buscarPorId(idCliente);
         if (usuario == null) {
-            throw new RecursoNaoEncontradoException("Funcionário não encontrado");
+            throw new RecursoNaoEncontradoException("Usuário não encontrado");
+        }
+        if (!usuario.podeAgendar()) {
+            throw new AcessoNegadoException(usuario.getPerfil() + " não pode fazer agendamentos");
         }
         if (idsProdutos == null || idsProdutos.isEmpty()) {
             throw new RegraDeNegocioException("Escolha pelo menos 1 peça");
@@ -48,6 +48,9 @@ public class AgendamentoService {
         }
         if (new HashSet<>(idsProdutos).size() != idsProdutos.size()) {
             throw new RegraDeNegocioException("A mesma peça foi escolhida mais de uma vez");
+        }
+        if (data == null || hora == null) {
+            throw new RegraDeNegocioException("Data e horário são obrigatórios");
         }
         if (LocalDateTime.of(data, hora).isBefore(LocalDateTime.now())) {
             throw new RegraDeNegocioException("Não é possível agendar em data/horário passado");
@@ -68,7 +71,7 @@ public class AgendamentoService {
             produtosParaAlugar.add(produto);
         }
         for (Produto produto : produtosParaAlugar) {
-                produto.setDisponibilidade(Disponibilidade.INDISPONIVEL);
+            produto.setDisponibilidade(Disponibilidade.INDISPONIVEL);
             produtoRepository.save(produto);
         }
 
@@ -77,12 +80,12 @@ public class AgendamentoService {
         return agendamento;
     }
     public void confirmar(String idAgendamento, String idFuncionario) {
-        Usuario usuario = usuarioRepository.buscarPorId(String.valueOf(idFuncionario));
+        Usuario usuario = usuarioRepository.buscarPorId(idFuncionario);
         if (usuario == null) {
-            throw new RecursoNaoEncontradoException("Funcionário não encontrado");
+            throw new RecursoNaoEncontradoException("Usuário não encontrado");
         }
-        if (usuario.getCargo().equals("cliente")) {
-            throw new AcessoNegadoException("Apenas funcionários podem confirmar agendamentos");
+        if (!usuario.podeAtenderAgendamentos()) {
+            throw new AcessoNegadoException(usuario.getPerfil() + " não pode confirmar agendamentos");
         }
         Agendamento agendamento = agendamentoRepository.findById(idAgendamento)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Agendamento não encontrado"));
@@ -90,16 +93,16 @@ public class AgendamentoService {
             throw new RegraDeNegocioException("Apenas agendamentos pendentes podem ser confirmados");
         }
         agendamento.setStatus(StatusAgendamento.CONFIRMADO);
-        agendamento.setIdFuncionario(String.valueOf(idFuncionario));
+        agendamento.setIdFuncionario(idFuncionario);
         agendamentoRepository.save(agendamento);
     }
     public void cancelar(String idAgendamento, String idFuncionario) {
         Usuario usuario = usuarioRepository.buscarPorId(idFuncionario);
         if (usuario == null) {
-            throw new RecursoNaoEncontradoException("Funcionário não encontrado");
+            throw new RecursoNaoEncontradoException("Usuário não encontrado");
         }
-        if (usuario.getCargo().equals("cliente")) {
-            throw new AcessoNegadoException("Apenas funcionários podem cancelar agendamentos");
+        if (!usuario.podeAtenderAgendamentos()) {
+            throw new AcessoNegadoException(usuario.getPerfil() + " não pode cancelar agendamentos");
         }
         Agendamento agendamento = agendamentoRepository.findById(idAgendamento)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Agendamento não encontrado"));
@@ -118,19 +121,22 @@ public class AgendamentoService {
         agendamentoRepository.save(agendamento);
     }
     public List<Agendamento> listarTodos(String idFuncionario) {
-        Usuario usuario = usuarioRepository.buscarPorId(String.valueOf(idFuncionario));
+        Usuario usuario = usuarioRepository.buscarPorId(idFuncionario);
         if (usuario == null) {
-            throw new RecursoNaoEncontradoException("Funcionário não encontrado");
+            throw new RecursoNaoEncontradoException("Usuário não encontrado");
         }
-        if (usuario.getCargo().equals("cliente")) {
-            throw new AcessoNegadoException("Apenas funcionários podem listar todos os agendamentos");
+        if (!usuario.podeAtenderAgendamentos()) {
+            throw new AcessoNegadoException(usuario.getPerfil() + " não pode listar todos os agendamentos");
         }
         return agendamentoRepository.findAll();
     }
     public List<Agendamento> listarDoCliente(String idCliente) {
-        Usuario usuario = usuarioRepository.buscarPorId(String.valueOf(idCliente));
+        Usuario usuario = usuarioRepository.buscarPorId(idCliente);
         if (usuario == null) {
-            throw new RecursoNaoEncontradoException("Funcionário não encontrado");
+            throw new RecursoNaoEncontradoException("Usuário não encontrado");
+        }
+        if (!usuario.podeAgendar()) {
+            throw new AcessoNegadoException(usuario.getPerfil() + " não possui agendamentos próprios");
         }
         return agendamentoRepository.findByClienteId(idCliente);
     }

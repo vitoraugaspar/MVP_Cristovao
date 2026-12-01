@@ -1,2 +1,3 @@
 384oakl;mariana marques;0987;proprietario
 524vnpy;reinaldo betto;2110;cliente
+710gcbo;vitor;1834;cliente
