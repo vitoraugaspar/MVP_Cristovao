@@ -1,7 +1,8 @@
 package repository.Imp;
 
 import entity.Usuario;
-
+import enums.Cargo;
+import repository.IUsuarioRepository;
 import java.io.BufferedReader;
 import java.io.FileReader;
 import java.io.IOException;
@@ -11,119 +12,100 @@ import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
-public class UsuarioRepository {
+public class UsuarioRepository implements IUsuarioRepository {
 
-    private Path caminho = Paths.get("dados", "usuarios.txt");
+    private Path caminhoArquivo = Paths.get("dados", "usuarios.txt");
 
-    public void cadastrar(Usuario usuarioLogado) {
-        String linha = usuarioLogado.toLine() + System.lineSeparator();
-
+    @Override
+    public void cadastrar(Usuario usuario) {
+        String linhaUsuario = usuario.toLine() + System.lineSeparator();
         try {
-            Files.createDirectories(caminho.getParent());
+            Files.createDirectories(caminhoArquivo.getParent());
             Files.writeString(
-                    caminho,
-                    linha,
+                    caminhoArquivo,
+                    linhaUsuario,
                     StandardOpenOption.CREATE,
                     StandardOpenOption.APPEND
             );
-        } catch (IOException e) {
-            System.out.println("Erro ao salvar: " + e.getMessage());
+        } catch (IOException excecao) {
+            System.out.println("Erro ao salvar: " + excecao.getMessage());
         }
     }
 
-    public Usuario buscarPorId(String idProcurado){
-
-        if(!Files.exists(caminho)){
+    @Override
+    public Usuario buscarPorId(String idProcurado) {
+        if (!Files.exists(caminhoArquivo)) {
             return null;
         }
+        try (BufferedReader leitorArquivo = new BufferedReader(new FileReader(caminhoArquivo.toFile()))) {
+            String linha;
+            while ((linha = leitorArquivo.readLine()) != null) {
+                String[] campos = linha.split(";");
+                if (campos.length < 4) continue;
 
-        try (BufferedReader br = new BufferedReader(new FileReader(caminho.toFile()))) {
-
-            String line;
-            while((line = br.readLine()) != null) {
-
-                String[] partes = line.split(";");
-
-                if (partes.length < 4) {
-                    continue;
-                }
-
-                if (partes[0].equalsIgnoreCase(idProcurado)) {
-                    return new Usuario(partes[0], partes[1], partes[2], partes[3]);
+                if (campos[0].equalsIgnoreCase(idProcurado)) {
+                    Cargo cargoUsuario = Usuario.parseCargo(campos[3]);
+                    return Usuario.criarPorCargo(campos[0], campos[1], campos[2], cargoUsuario);
                 }
             }
-        }catch (IOException e){
-            System.out.println("Erro ao ler: " + e.getMessage());
-
+        } catch (IOException excecao) {
+            System.out.println("Erro ao ler: " + excecao.getMessage());
         }
         return null;
     }
 
-    public Usuario buscarPorNome(String nomeProcurado){
-
-        if(!Files.exists(caminho)){
+    @Override
+    public Usuario buscarPorNome(String nomeProcurado) {
+        if (!Files.exists(caminhoArquivo)) {
             return null;
         }
+        try (BufferedReader leitorArquivo = new BufferedReader(new FileReader(caminhoArquivo.toFile()))) {
+            String linha;
+            while ((linha = leitorArquivo.readLine()) != null) {
+                String[] campos = linha.split(";");
+                if (campos.length < 4) continue;
 
-        try (BufferedReader br = new BufferedReader(new FileReader(caminho.toFile()))) {
-
-            String line;
-            while((line = br.readLine()) != null) {
-
-                String[] partes = line.split(";");
-
-                if (partes.length < 4) {
-                    continue;
-                }
-
-                if (partes[1].trim().equalsIgnoreCase(nomeProcurado)) {
-                    return new Usuario(partes[0], partes[1], partes[2], partes[3]);
+                if (campos[1].trim().equalsIgnoreCase(nomeProcurado)) {
+                    Cargo cargoUsuario = Usuario.parseCargo(campos[3]);
+                    return Usuario.criarPorCargo(campos[0], campos[1], campos[2], cargoUsuario);
                 }
             }
-        }catch (IOException e){
-            System.out.println("Erro ao ler: " + e.getMessage());
-
+        } catch (IOException excecao) {
+            System.out.println("Erro ao ler: " + excecao.getMessage());
         }
         return null;
     }
 
+    @Override
     public boolean excluirFuncionario(String nomeProcurado) {
-
-        if (!Files.exists(caminho)) {
+        if (!Files.exists(caminhoArquivo)) {
             return false;
         }
-
         try {
-            List<String> linhas = Files.readAllLines(caminho);
-            List<String> mantidas = new ArrayList<>();
-            boolean removeu = false;
+            List<String> linhasArquivo = Files.readAllLines(caminhoArquivo);
+            List<String> linhasMantidas = new ArrayList<>();
+            boolean colaboradorRemovido = false;
 
-            for (String linha : linhas) {
-                String[] partes = linha.split(";");
+            for (String linha : linhasArquivo) {
+                String[] campos = linha.split(";");
+                if (campos.length < 4) continue;
 
-                if (partes.length < 4) {
-                    continue;
-                }
+                Cargo cargoLinha = Usuario.parseCargo(campos[3]);
+                boolean colaboradorExcluido = campos[1].equalsIgnoreCase(nomeProcurado)
+                        && cargoLinha == Cargo.COLABORADOR;
 
-                boolean funcionarioExcluido = partes[1].equalsIgnoreCase(nomeProcurado) && partes[3].equals("funcionario");
-
-                if (funcionarioExcluido) {
-                    removeu = true;
+                if (colaboradorExcluido) {
+                    colaboradorRemovido = true;
                 } else {
-                    mantidas.add(linha);
+                    linhasMantidas.add(linha);
                 }
             }
-
-            Files.write(caminho, mantidas);
-
-            return removeu;
-
-        } catch (IOException e) {
-            System.out.println("Erro ao excluir: " + e.getMessage());
+            Files.write(caminhoArquivo, linhasMantidas);
+            return colaboradorRemovido;
+        } catch (IOException excecao) {
+            System.out.println("Erro ao excluir: " + excecao.getMessage());
             return false;
         }
     }
-
 }

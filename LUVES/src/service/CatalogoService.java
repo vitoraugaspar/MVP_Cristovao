@@ -1,28 +1,32 @@
 package service;
 
+import dto.ProdutoResponse;
 import entity.Produto;
 import exception.RecursoNaoEncontradoException;
 import repository.IProdutoRepository;
-import repository.Imp.UsuarioRepository;
-
+import repository.IUsuarioRepository;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 public class CatalogoService {
-    private final UsuarioRepository usuarioRepository;
+    private final IUsuarioRepository usuarioRepository;
     private final IProdutoRepository produtoRepository;
 
-    public CatalogoService(
-            UsuarioRepository usuarioRepository,
-            IProdutoRepository produtoRepository) {
-        this.produtoRepository = produtoRepository;
+    public CatalogoService(IUsuarioRepository usuarioRepository,
+                           IProdutoRepository produtoRepository) {
         this.usuarioRepository = usuarioRepository;
+        this.produtoRepository = produtoRepository;
     }
-    public List<Produto> buscarPecas() {
-        return produtoRepository.findAll();
+    public List<ProdutoResponse> buscarPecas() {
+        List<ProdutoResponse> respostas = new ArrayList<>();
+        for (Produto produto : produtoRepository.findAll()) {
+            respostas.add(new ProdutoResponse(produto));
+        }
+        return respostas;
     }
-    public Produto buscarProduto(String idProduto) {
-        return produtoRepository.findById(idProduto)
+    public ProdutoResponse buscarProduto(String idProduto) {
+        Produto produto = produtoRepository.findById(idProduto)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Peça não encontrada"));
+        return new ProdutoResponse(produto);
     }
 }

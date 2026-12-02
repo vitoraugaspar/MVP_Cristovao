@@ -11,21 +11,25 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 public class LocacaoRepository implements ILocacaoRepository {
     private static final Path ARQUIVO = Paths.get("dados", "locacoes.txt");
     private static final String SEPARADOR = ";";
+    private static final DateTimeFormatter FORMATADOR_DATA_BR = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter FORMATADOR_DATA_HORA_BR = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
+
     @Override
     public boolean existsAtivaByProdutoId(String idProduto) {
         for (Locacao locacao : carregar()) {
             boolean mesmaPeca = locacao.getIdProduto().equals(idProduto);
-            boolean ativa = locacao.getStatus() == StatusLocacao.PENDENTE
+            boolean locacaoAtiva = locacao.getStatus() == StatusLocacao.PENDENTE
                     || locacao.getStatus() == StatusLocacao.CONFIRMADA;
-            if (mesmaPeca && ativa) {
+            if (mesmaPeca && locacaoAtiva) {
                 return true;
             }
         }
@@ -42,20 +46,19 @@ public class LocacaoRepository implements ILocacaoRepository {
     }
     @Override
     public void save(Locacao locacao) {
-        List<Locacao> locacoes = carregar();
-
+        List<Locacao> listaLocacoes = carregar();
         boolean atualizado = false;
-        for (int i = 0; i < locacoes.size(); i++) {
-            if (locacoes.get(i).getId().equals(locacao.getId())) {
-                locacoes.set(i, locacao);
+        for (int indice = 0; indice < listaLocacoes.size(); indice++) {
+            if (listaLocacoes.get(indice).getId().equals(locacao.getId())) {
+                listaLocacoes.set(indice, locacao);
                 atualizado = true;
                 break;
             }
         }
         if (!atualizado) {
-            locacoes.add(locacao);
+            listaLocacoes.add(locacao);
         }
-        gravar(locacoes);
+        gravar(listaLocacoes);
     }
     @Override
     public List<Locacao> findAll() {
@@ -63,32 +66,32 @@ public class LocacaoRepository implements ILocacaoRepository {
     }
     @Override
     public List<Locacao> findByClienteId(String idCliente) {
-        List<Locacao> resultado = new ArrayList<>();
+        List<Locacao> locacoesPorCliente = new ArrayList<>();
         for (Locacao locacao : carregar()) {
             if (locacao.getIdCliente().equals(idCliente)) {
-                resultado.add(locacao);
+                locacoesPorCliente.add(locacao);
             }
         }
-        return resultado;
+        return locacoesPorCliente;
     }
     @Override
     public List<Locacao> findByStatus(StatusLocacao statusLocacao) {
-        List<Locacao> resultado = new ArrayList<>();
+        List<Locacao> locacoesPorStatus = new ArrayList<>();
         for (Locacao locacao : carregar()) {
             if (locacao.getStatus() == statusLocacao) {
-                resultado.add(locacao);
+                locacoesPorStatus.add(locacao);
             }
         }
-        return resultado;
+        return locacoesPorStatus;
     }
     private List<Locacao> carregar() {
-        List<Locacao> locacoes = new ArrayList<>();
+        List<Locacao> listaLocacoes = new ArrayList<>();
         if (!Files.exists(ARQUIVO)) {
-            return locacoes;
+            return listaLocacoes;
         }
         try {
-            List<String> linhas = Files.readAllLines(ARQUIVO, StandardCharsets.UTF_8);
-            for (String linha : linhas) {
+            List<String> linhasArquivo = Files.readAllLines(ARQUIVO, StandardCharsets.UTF_8);
+            for (String linha : linhasArquivo) {
                 if (linha.isBlank()) {
                     continue;
                 }
@@ -98,39 +101,40 @@ public class LocacaoRepository implements ILocacaoRepository {
                 String idCliente = campos[2];
                 String idVendedor = campos[3].isEmpty() ? null : campos[3];
                 double preco = Double.parseDouble(campos[4]);
-                LocalDate dataEnvio = LocalDate.parse(campos[5]);
-                LocalDate dataDevolucao = LocalDate.parse(campos[6]);
+                LocalDate dataEnvio = LocalDate.parse(campos[5], FORMATADOR_DATA_BR);
+                LocalDate dataDevolucao = LocalDate.parse(campos[6], FORMATADOR_DATA_BR);
                 StatusLocacao status = StatusLocacao.valueOf(campos[7]);
-                LocalDateTime dataCriacao = LocalDateTime.parse(campos[8]);
-                locacoes.add(new Locacao(id, idProduto, idCliente, idVendedor, preco,
+                LocalDateTime dataCriacao = LocalDateTime.parse(campos[8], FORMATADOR_DATA_HORA_BR);
+
+                listaLocacoes.add(new Locacao(id, idProduto, idCliente, idVendedor, preco,
                         dataEnvio, dataDevolucao, status, dataCriacao));
             }
-        } catch (IOException e) {
+        } catch (IOException excecao) {
             throw new RuntimeException("Erro ao ler o arquivo de locações");
-        } catch (IllegalArgumentException | ArrayIndexOutOfBoundsException | java.time.format.DateTimeParseException e) {
+        } catch (IllegalArgumentException | ArrayIndexOutOfBoundsException | DateTimeParseException excecao) {
             throw new RuntimeException("Arquivo de locações está em formato inválido");
         }
-        return locacoes;
+        return listaLocacoes;
     }
-    private void gravar(List<Locacao> locacoes) {
-        List<String> linhas = new ArrayList<>();
-        for (Locacao locacao : locacoes) {
-            String idVendedor = locacao.getIdVendedor() == null ? "" : locacao.getIdVendedor().toString();
+    private void gravar(List<Locacao> listaLocacoes) {
+        List<String> linhasArquivo = new ArrayList<>();
+        for (Locacao locacao : listaLocacoes) {
+            String idVendedor = locacao.getIdVendedor() == null ? "" : locacao.getIdVendedor();
             String linha = locacao.getId()
                     + SEPARADOR + locacao.getIdProduto()
                     + SEPARADOR + locacao.getIdCliente()
                     + SEPARADOR + idVendedor
                     + SEPARADOR + locacao.getPreco()
-                    + SEPARADOR + locacao.getData_envio()
-                    + SEPARADOR + locacao.getData_devolucao()
+                    + SEPARADOR + locacao.getDataEnvio().format(FORMATADOR_DATA_BR)
+                    + SEPARADOR + locacao.getDataDevolucao().format(FORMATADOR_DATA_BR)
                     + SEPARADOR + locacao.getStatus().name()
-                    + SEPARADOR + locacao.getData_criacao();
-            linhas.add(linha);
+                    + SEPARADOR + locacao.getDataCriacao().format(FORMATADOR_DATA_HORA_BR);
+            linhasArquivo.add(linha);
         }
         try {
             Files.createDirectories(ARQUIVO.getParent());
-            Files.write(ARQUIVO, linhas, StandardCharsets.UTF_8);
-        } catch (IOException e) {
+            Files.write(ARQUIVO, linhasArquivo, StandardCharsets.UTF_8);
+        } catch (IOException excecao) {
             throw new RuntimeException("Erro ao gravar o arquivo de locações");
         }
     }

@@ -2,7 +2,6 @@ package repository;
 
 import entity.Locacao;
 import enums.StatusLocacao;
-
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
