@@ -1,97 +1,69 @@
 package service;
 
+import dto.UsuarioRequest;
+import dto.UsuarioResponse;
 import entity.Usuario;
-
-import java.io.BufferedReader;
-import java.io.FileReader;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.StandardOpenOption;
-import java.util.ArrayList;
-import java.util.List;
+import enums.Cargo;
+import exception.AcessoNegadoException;
+import exception.RegraDeNegocioException;
+import repository.IUsuarioRepository;
+import utils.GeradorID;
 
 public class ContaService {
-    private Path caminho = Paths.get("usuarios.txt");
+    private final IUsuarioRepository usuarioRepository;
 
-    public void cadastrar(Usuario usuarioLogado) {
-        String linha = usuarioLogado.toLine() + System.lineSeparator();
+    public ContaService(IUsuarioRepository usuarioRepository) {
+        this.usuarioRepository = usuarioRepository;
+    }
+    public UsuarioResponse cadastrarClienteOuProprietario(UsuarioRequest usuarioRequest) {
+        if (usuarioRequest == null || usuarioRequest.getNome() == null) {
+            throw new RegraDeNegocioException("Dados do usuário são obrigatórios.");
+        }
+        String nomeLimpo = usuarioRequest.getNome().trim();
+        if (usuarioRepository.buscarPorNome(nomeLimpo) != null) {
+            throw new RegraDeNegocioException("Usuário já existe!");
+        }
+        Cargo cargoDefinido = nomeLimpo.equalsIgnoreCase("Mariana Marques")
+                ? Cargo.PROPRIETARIO
+                : Cargo.CLIENTE;
 
-        try {
-            Files.writeString(
-                    caminho,
-                    linha,
-                    StandardOpenOption.CREATE,
-                    StandardOpenOption.APPEND
-            );
-        } catch (IOException e) {
-            System.out.println("Erro ao salvar: " + e.getMessage());
+        Usuario novoUsuario = Usuario.criarPorCargo(GeradorID.gerarID(), nomeLimpo, usuarioRequest.getSenha(), cargoDefinido);
+        usuarioRepository.cadastrar(novoUsuario);
+        return new UsuarioResponse(novoUsuario);
+    }
+    public UsuarioResponse cadastrarColaborador(UsuarioRequest colaboradorRequest, String idProprietario) {
+        Usuario proprietario = usuarioRepository.buscarPorId(idProprietario);
+        if (proprietario == null || !proprietario.podeGerenciarFuncionarios()) {
+            throw new AcessoNegadoException("Apenas o proprietário pode cadastrar colaboradores.");
+        }
+        if (colaboradorRequest == null || colaboradorRequest.getNome() == null) {
+            throw new RegraDeNegocioException("Dados do colaborador são obrigatórios.");
+        }
+        String nomeLimpo = colaboradorRequest.getNome().trim();
+        if (usuarioRepository.buscarPorNome(nomeLimpo) != null) {
+            throw new RegraDeNegocioException("Usuário já existe!");
+        }
+        Usuario novoColaborador = Usuario.criarPorCargo(GeradorID.gerarID(), nomeLimpo, colaboradorRequest.getSenha(), Cargo.COLABORADOR);
+        usuarioRepository.cadastrar(novoColaborador);
+        return new UsuarioResponse(novoColaborador);
+    }
+    public void excluirColaborador(String nomeColaborador, String idProprietario) {
+        Usuario proprietario = usuarioRepository.buscarPorId(idProprietario);
+        if (proprietario == null || !proprietario.podeGerenciarFuncionarios()) {
+            throw new AcessoNegadoException("Apenas o proprietário pode excluir colaboradores.");
+        }
+        if (!usuarioRepository.excluirFuncionario(nomeColaborador)) {
+            throw new RegraDeNegocioException("Colaborador não encontrado.");
         }
     }
-
-    public Usuario buscarPorNome(String nomeProcurado){
-
-        if(!Files.exists(caminho)){
-            return null;
+    public UsuarioResponse login(UsuarioRequest loginRequest) {
+        if (loginRequest == null || loginRequest.getNome() == null) {
+            throw new RegraDeNegocioException("Usuário ou senha incorretos.");
         }
-
-        try (BufferedReader br = new BufferedReader(new FileReader(caminho.toFile()))) {
-
-            String line;
-            while((line = br.readLine()) != null) {
-
-                String[] partes = line.split(";");
-
-                if (partes.length < 4) {
-                    continue;
-                }
-
-                if (partes[1].equalsIgnoreCase(nomeProcurado)) {
-                    return new Usuario(partes[0], partes[1], partes[2], partes[3]);
-                }
-            }
-        }catch (IOException e){
-            System.out.println("Erro ao ler: " + e.getMessage());
-
+        Usuario usuarioEncontrado = usuarioRepository.buscarPorNome(loginRequest.getNome().trim());
+        if (usuarioEncontrado == null || !usuarioEncontrado.senhaConfere(loginRequest.getSenha())) {
+            throw new RegraDeNegocioException("Usuário ou senha incorretos.");
         }
-        return null;
-    }
-
-    public boolean excluirFuncionario(String nomeProcurado) {
-
-        if (!Files.exists(caminho)) {
-            return false;
-        }
-
-        try {
-            List<String> linhas = Files.readAllLines(caminho);
-            List<String> mantidas = new ArrayList<>();
-            boolean removeu = false;
-
-            for (String linha : linhas) {
-                String[] partes = linha.split(";");
-
-                if (partes.length < 4) {
-                    continue;
-                }
-
-                boolean funcionarioExcluido = partes[1].equalsIgnoreCase(nomeProcurado) && partes[3].equals("funcionario");
-
-                if (funcionarioExcluido) {
-                    removeu = true;
-                } else {
-                    mantidas.add(linha);
-                }
-            }
-
-            Files.write(caminho, mantidas);
-
-            return removeu;
-
-        } catch (IOException e) {
-            System.out.println("Erro ao excluir");
-            return false;
-        }
+        return new UsuarioResponse(usuarioEncontrado);
     }
 }

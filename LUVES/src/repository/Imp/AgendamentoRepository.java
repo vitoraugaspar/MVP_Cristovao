@@ -3,7 +3,6 @@ package repository.Imp;
 import entity.Agendamento;
 import enums.StatusAgendamento;
 import repository.IAgendamentoRepository;
-import utils.GeradorID;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -13,8 +12,10 @@ import java.nio.file.Paths;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
@@ -22,22 +23,24 @@ public class AgendamentoRepository implements IAgendamentoRepository {
     private static final Path ARQUIVO = Paths.get("dados", "agendamentos.txt");
     private static final String SEPARADOR = ";";
     private static final String SEPARADOR_PECAS = ",";
+    private static final DateTimeFormatter FORMATADOR_DATA_BR = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter FORMATADOR_DATA_HORA_BR = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
 
     @Override
     public void save(Agendamento agendamento) {
-        List<Agendamento> agendamentos = carregar();
+        List<Agendamento> listaAgendamentos = carregar();
         boolean atualizado = false;
-        for (int i = 0; i < agendamentos.size(); i++) {
-            if (agendamentos.get(i).getId().equals(agendamento.getId())) {
-                agendamentos.set(i, agendamento);
+        for (int indice = 0; indice < listaAgendamentos.size(); indice++) {
+            if (listaAgendamentos.get(indice).getId().equals(agendamento.getId())) {
+                listaAgendamentos.set(indice, agendamento);
                 atualizado = true;
                 break;
             }
         }
         if (!atualizado) {
-            agendamentos.add(agendamento);
+            listaAgendamentos.add(agendamento);
         }
-        gravar(agendamentos);
+        gravar(listaAgendamentos);
     }
     @Override
     public Optional<Agendamento> findById(String idAgendamento) {
@@ -50,24 +53,23 @@ public class AgendamentoRepository implements IAgendamentoRepository {
     }
     @Override
     public List<Agendamento> findAll() {
-
         return carregar();
     }
     @Override
     public List<Agendamento> findByClienteId(String idCliente) {
-        List<Agendamento> resultado = new ArrayList<>();
+        List<Agendamento> agendamentosPorCliente = new ArrayList<>();
         for (Agendamento agendamento : carregar()) {
             if (agendamento.getIdCliente().equals(idCliente)) {
-                resultado.add(agendamento);
+                agendamentosPorCliente.add(agendamento);
             }
         }
-        return resultado;
+        return agendamentosPorCliente;
     }
     @Override
     public boolean existsAtivoByDataAndHora(LocalDate data, LocalTime hora) {
         for (Agendamento agendamento : carregar()) {
-            boolean ativo = agendamento.getStatus() != StatusAgendamento.CANCELADO;
-            if (ativo && agendamento.getData().equals(data) && agendamento.getHora().equals(hora)) {
+            boolean agendamentoAtivo = agendamento.getStatus() != StatusAgendamento.CANCELADO;
+            if (agendamentoAtivo && agendamento.getData().equals(data) && agendamento.getHora().equals(hora)) {
                 return true;
             }
         }
@@ -76,8 +78,8 @@ public class AgendamentoRepository implements IAgendamentoRepository {
     @Override
     public boolean existsAtivoByClienteIdAndData(String idCliente, LocalDate data) {
         for (Agendamento agendamento : carregar()) {
-            boolean ativo = agendamento.getStatus() != StatusAgendamento.CANCELADO;
-            if (ativo && agendamento.getIdCliente().equals(idCliente) && agendamento.getData().equals(data)) {
+            boolean agendamentoAtivo = agendamento.getStatus() != StatusAgendamento.CANCELADO;
+            if (agendamentoAtivo && agendamento.getIdCliente().equals(idCliente) && agendamento.getData().equals(data)) {
                 return true;
             }
         }
@@ -86,21 +88,21 @@ public class AgendamentoRepository implements IAgendamentoRepository {
     @Override
     public boolean existsAtivoByProdutoId(String idProduto) {
         for (Agendamento agendamento : carregar()) {
-            boolean ativo = agendamento.getStatus() != StatusAgendamento.CANCELADO;
-            if (ativo && agendamento.getIdsProdutos().contains(idProduto)) {
+            boolean agendamentoAtivo = agendamento.getStatus() != StatusAgendamento.CANCELADO;
+            if (agendamentoAtivo && agendamento.getIdsProdutos().contains(idProduto)) {
                 return true;
             }
         }
         return false;
     }
     private List<Agendamento> carregar() {
-        List<Agendamento> agendamentos = new ArrayList<>();
+        List<Agendamento> listaAgendamentos = new ArrayList<>();
         if (!Files.exists(ARQUIVO)) {
-            return agendamentos;
+            return listaAgendamentos;
         }
         try {
-            List<String> linhas = Files.readAllLines(ARQUIVO, StandardCharsets.UTF_8);
-            for (String linha : linhas) {
+            List<String> linhasArquivo = Files.readAllLines(ARQUIVO, StandardCharsets.UTF_8);
+            for (String linha : linhasArquivo) {
                 if (linha.isBlank()) {
                     continue;
                 }
@@ -108,49 +110,41 @@ public class AgendamentoRepository implements IAgendamentoRepository {
                 String id = campos[0];
                 String idCliente = campos[1];
                 List<String> idsProdutos = new ArrayList<>();
-                for (String idPeca : campos[2].split(SEPARADOR_PECAS)) {
-                    idsProdutos.add(idPeca);
-                }
-                LocalDate data = LocalDate.parse(campos[3]);
+                Collections.addAll(idsProdutos, campos[2].split(SEPARADOR_PECAS));
+                LocalDate data = LocalDate.parse(campos[3], FORMATADOR_DATA_BR);
                 LocalTime hora = LocalTime.parse(campos[4]);
                 StatusAgendamento status = StatusAgendamento.valueOf(campos[5]);
                 String idFuncionario = campos[6].isEmpty() ? null : campos[6];
-                LocalDateTime dataCriacao = LocalDateTime.parse(campos[7]);
-                agendamentos.add(new Agendamento(id, idCliente, idsProdutos, data, hora,
+                LocalDateTime dataCriacao = LocalDateTime.parse(campos[7], FORMATADOR_DATA_HORA_BR);
+
+                listaAgendamentos.add(new Agendamento(id, idCliente, idsProdutos, data, hora,
                         status, idFuncionario, dataCriacao));
             }
-        } catch (IOException e) {
+        } catch (IOException excecao) {
             throw new RuntimeException("Erro ao ler o arquivo de agendamentos");
-        } catch (IllegalArgumentException | ArrayIndexOutOfBoundsException | DateTimeParseException e) {
+        } catch (IllegalArgumentException | ArrayIndexOutOfBoundsException | DateTimeParseException excecao) {
             throw new RuntimeException("Arquivo de agendamentos está em formato inválido");
         }
-        return agendamentos;
+        return listaAgendamentos;
     }
-    private void gravar(List<Agendamento> agendamentos) {
-        List<String> linhas = new ArrayList<>();
-        for (Agendamento agendamento : agendamentos) {
-            List<String> pecas = new ArrayList<>();
-            for (String idPeca : agendamento.getIdsProdutos()) {
-                pecas.add(idPeca.toString());
-            }
-            String idFuncionario = agendamento.getIdFuncionario() == null
-                    ? "" : agendamento.getIdFuncionario().toString();
-
+    private void gravar(List<Agendamento> listaAgendamentos) {
+        List<String> linhasArquivo = new ArrayList<>();
+        for (Agendamento agendamento : listaAgendamentos) {
+            String idFuncionario = agendamento.getIdFuncionario() == null ? "" : agendamento.getIdFuncionario();
             String linha = agendamento.getId()
                     + SEPARADOR + agendamento.getIdCliente()
-                    + SEPARADOR + String.join(SEPARADOR_PECAS, pecas)
-                    + SEPARADOR + agendamento.getData()
+                    + SEPARADOR + String.join(SEPARADOR_PECAS, agendamento.getIdsProdutos())
+                    + SEPARADOR + agendamento.getData().format(FORMATADOR_DATA_BR)
                     + SEPARADOR + agendamento.getHora()
                     + SEPARADOR + agendamento.getStatus().name()
                     + SEPARADOR + idFuncionario
-                    + SEPARADOR + agendamento.getDataCriacao();
-            linhas.add(linha);
+                    + SEPARADOR + agendamento.getDataCriacao().format(FORMATADOR_DATA_HORA_BR);
+            linhasArquivo.add(linha);
         }
-
         try {
             Files.createDirectories(ARQUIVO.getParent());
-            Files.write(ARQUIVO, linhas, StandardCharsets.UTF_8);
-        } catch (IOException e) {
+            Files.write(ARQUIVO, linhasArquivo, StandardCharsets.UTF_8);
+        } catch (IOException excecao) {
             throw new RuntimeException("Erro ao gravar o arquivo de agendamentos");
         }
     }

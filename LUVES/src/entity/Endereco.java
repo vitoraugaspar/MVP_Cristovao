@@ -15,7 +15,6 @@ public class Endereco {
         this.rua = rua;
     }
     public String getBairro() {
-
         return bairro;
     }
     public void setBairro(String bairro) {

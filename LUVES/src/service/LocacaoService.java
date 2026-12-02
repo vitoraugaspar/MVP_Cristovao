@@ -1,98 +1,134 @@
 package service;
 
+import dto.LocacaoRequest;
+import dto.LocacaoResponse;
 import entity.Locacao;
 import entity.Produto;
 import entity.Usuario;
-import enums.Disponibilidade;
-import enums.StatusLocacao;
 import exception.AcessoNegadoException;
 import exception.RecursoNaoEncontradoException;
 import exception.RegraDeNegocioException;
 import repository.ILocacaoRepository;
 import repository.IProdutoRepository;
-import repository.Imp.UsuarioRepository;
-
+import repository.IUsuarioRepository;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 public class LocacaoService {
     private final ILocacaoRepository locacaoRepository;
     private final IProdutoRepository produtoRepository;
-    private final UsuarioRepository usuarioRepository;
+    private final IUsuarioRepository usuarioRepository;
+
     public LocacaoService(ILocacaoRepository locacaoRepository,
                           IProdutoRepository produtoRepository,
-                          UsuarioRepository usuarioRepository
-                          ) {
+                          IUsuarioRepository usuarioRepository) {
         this.locacaoRepository = locacaoRepository;
         this.produtoRepository = produtoRepository;
         this.usuarioRepository = usuarioRepository;
     }
-    public void confirmar(String idLocacao, String idFuncionario) {
-        Usuario usuario = usuarioRepository.buscarPorId(idFuncionario);
-        if (usuario == null) {
-            throw new RecursoNaoEncontradoException("Funcionário não encontrado");
+    public LocacaoResponse solicitarLocacao(LocacaoRequest locacaoRequest) {
+        Usuario cliente = usuarioRepository.buscarPorId(locacaoRequest.getIdCliente());
+        if (cliente == null) {
+            throw new RecursoNaoEncontradoException("Usuário não encontrado");
         }
-        if (usuario.getCargo().equals("cliente")) {
-            throw new AcessoNegadoException("Apenas funcionários podem confirmar agendamentos");
+        if (!cliente.podeAgendar()) {
+            throw new AcessoNegadoException(cliente.getPerfil() + " não pode solicitar locações");
+        }
+        Produto produtoSolicitado = produtoRepository.findById(locacaoRequest.getIdProduto())
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Peça não encontrada"));
+        if (!produtoSolicitado.isDisponivel()) {
+            throw new RegraDeNegocioException("A peça não está disponível para locação");
+        }
+        if (locacaoRepository.existsAtivaByProdutoId(locacaoRequest.getIdProduto())) {
+            throw new RegraDeNegocioException("Já existe uma locação ativa para esta peça");
+        }
+        Locacao novaLocacao = new Locacao(
+                locacaoRequest.getIdProduto(),
+                locacaoRequest.getIdCliente(),
+                produtoSolicitado.getPreco(),
+                locacaoRequest.getDataEnvio(),
+                locacaoRequest.getDataDevolucao()
+        );
+        locacaoRepository.save(novaLocacao);
+        return converterParaResponse(novaLocacao);
+    }
+    public void confirmar(String idLocacao, String idFuncionario) {
+        Usuario funcionario = usuarioRepository.buscarPorId(idFuncionario);
+        if (funcionario == null) {
+            throw new RecursoNaoEncontradoException("Usuário não encontrado");
+        }
+        if (!funcionario.podeAtenderAgendamentos()) {
+            throw new AcessoNegadoException(funcionario.getPerfil() + " não pode confirmar locações");
         }
         Locacao locacao = locacaoRepository.findById(idLocacao)
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Agendamento não encontrado"));
-        if (locacao.getStatus() != StatusLocacao.PENDENTE) {
-            throw new RegraDeNegocioException("Apenas agendamentos pendentes podem ser confirmados");
-        }
-        Produto produto = produtoRepository.findById(locacao.getIdProduto())
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Locação não encontrada"));
+        Produto produtoLocacao = produtoRepository.findById(locacao.getIdProduto())
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Peça não encontrada"));
-        if (produto.getDisponibilidade() != Disponibilidade.DISPONIVEL) {
-            throw new RegraDeNegocioException("A peça não está mais disponível");
-        }
-        produto.setDisponibilidade(Disponibilidade.ALUGADO);
-        produtoRepository.save(produto);
-        locacao.setStatus(StatusLocacao.CONFIRMADA);
-        locacao.setIdVendedor(idFuncionario);
+        produtoLocacao.alugar();
+        locacao.confirmar(idFuncionario);
+        produtoRepository.save(produtoLocacao);
         locacaoRepository.save(locacao);
     }
     public void cancelar(String idLocacao, String idFuncionario) {
-        Usuario usuario = usuarioRepository.buscarPorId(String.valueOf(idFuncionario));
-        if (usuario == null) {
-            throw new RecursoNaoEncontradoException("Funcionário não encontrado");
+        Usuario funcionario = usuarioRepository.buscarPorId(idFuncionario);
+        if (funcionario == null) {
+            throw new RecursoNaoEncontradoException("Usuário não encontrado");
         }
-        if (usuario.getCargo().equals("cliente")) {
-            throw new AcessoNegadoException("Apenas funcionários podem cancelar agendamentos");
+        if (!funcionario.podeAtenderAgendamentos()) {
+            throw new AcessoNegadoException(funcionario.getPerfil() + " não pode cancelar locações");
         }
         Locacao locacao = locacaoRepository.findById(idLocacao)
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Agendamento não encontrado"));
-        if (locacao.getStatus() != StatusLocacao.PENDENTE
-                && locacao.getStatus() != StatusLocacao.CONFIRMADA) {
-            throw new RegraDeNegocioException("Este agendamento não pode mais ser cancelado");
-        }
-        if (locacao.getStatus() == StatusLocacao.CONFIRMADA) {
-            Produto produto = produtoRepository.findById(locacao.getIdProduto())
-                    .orElseThrow(() -> new RecursoNaoEncontradoException("Peça não encontrada"));
-            if (produto.getDisponibilidade() == Disponibilidade.ALUGADO) {
-                produto.setDisponibilidade(Disponibilidade.DISPONIVEL);
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Locação não encontrada"));
+        boolean estavaConfirmada = locacao.cancelar(idFuncionario);
+        if (estavaConfirmada) {
+            produtoRepository.findById(locacao.getIdProduto()).ifPresent(produto -> {
+                produto.devolverSeAlugada();
                 produtoRepository.save(produto);
-            }
+            });
         }
-        locacao.setStatus(StatusLocacao.CANCELADA);
-        locacao.setIdVendedor(idFuncionario);
         locacaoRepository.save(locacao);
     }
-    public List<Locacao> listarAgendamentos(String idFuncionario) {
-        Usuario usuario = usuarioRepository.buscarPorId(String.valueOf(idFuncionario));
-        if (usuario == null) {
-            throw new RecursoNaoEncontradoException("Funcionário não encontrado");
+    public List<LocacaoResponse> listarTodas(String idFuncionario) {
+        Usuario funcionario = usuarioRepository.buscarPorId(idFuncionario);
+        if (funcionario == null) {
+            throw new RecursoNaoEncontradoException("Usuário não encontrado");
         }
-        if (usuario.getCargo().equals("cliente")) {
-            throw new AcessoNegadoException("Apenas funcionários podem listar agendamentos");
+        if (!funcionario.podeAtenderAgendamentos()) {
+            throw new AcessoNegadoException(funcionario.getPerfil() + " não pode listar locações");
         }
-        return locacaoRepository.findAll();
+        List<LocacaoResponse> todasLocacoes = new ArrayList<>();
+        for (Locacao locacao : locacaoRepository.findAll()) {
+            todasLocacoes.add(converterParaResponse(locacao));
+        }
+        return todasLocacoes;
     }
-    public List<Locacao> listarDoCliente(String idCliente) {
-       Usuario usuario = usuarioRepository.buscarPorId(String.valueOf(idCliente));
-        if (usuario == null) {
-            throw new RecursoNaoEncontradoException("Funcionário não encontrado");
+    public List<LocacaoResponse> listarDoCliente(String idCliente) {
+        Usuario cliente = usuarioRepository.buscarPorId(idCliente);
+        if (cliente == null) {
+            throw new RecursoNaoEncontradoException("Usuário não encontrado");
         }
-        return locacaoRepository.findByClienteId(idCliente);
+        if (!cliente.podeAgendar()) {
+            throw new AcessoNegadoException(cliente.getPerfil() + " não possui locações próprias");
+        }
+        List<LocacaoResponse> locacoesPorCliente = new ArrayList<>();
+        for (Locacao locacao : locacaoRepository.findByClienteId(idCliente)) {
+            locacoesPorCliente.add(converterParaResponse(locacao));
+        }
+        return locacoesPorCliente;
+    }
+    public LocacaoResponse converterParaResponse(Locacao locacao) {
+        String nomePeca = produtoRepository.findById(locacao.getIdProduto())
+                .map(Produto::getNome)
+                .orElse("(Peça removida)");
+
+        Usuario clienteLocacao = usuarioRepository.buscarPorId(locacao.getIdCliente());
+        String nomeCliente = clienteLocacao != null ? clienteLocacao.getNome() : "Cliente desconhecido";
+
+        String nomeVendedor = "Pendente";
+        if (locacao.getIdVendedor() != null) {
+            Usuario vendedorLocacao = usuarioRepository.buscarPorId(locacao.getIdVendedor());
+            nomeVendedor = vendedorLocacao != null ? vendedorLocacao.getNome() : "Colaborador";
+        }
+        return new LocacaoResponse(locacao, nomePeca, nomeCliente, nomeVendedor);
     }
 }
-
